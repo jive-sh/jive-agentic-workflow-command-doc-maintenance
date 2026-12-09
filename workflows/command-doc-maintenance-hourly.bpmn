@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:jive="https://jive.sh/schema/workflow/1" targetNamespace="https://jive.sh/workflows">
+  <bpmn:process id="commandDocMaintenanceHourly" name="Hourly project Contents" isExecutable="true" jive:export="commandDocMaintenanceHourly" jive:module="./src/index.ts">
+    <bpmn:startEvent id="hour" jive:kind="timer"><bpmn:timerEventDefinition><bpmn:timeCycle xsi:type="bpmn:tFormalExpression">R/PT1H</bpmn:timeCycle></bpmn:timerEventDefinition></bpmn:startEvent>
+    <bpmn:callActivity id="tabs" name="Maintain each project tab" calledElement="commandDocMaintenance" jive:kind="workflow" jive:export="commandDocMaintenance" jive:each="projects"><bpmn:multiInstanceLoopCharacteristics isSequential="false" /></bpmn:callActivity>
+    <bpmn:endEvent id="ended" jive:end="ended" />
+    <bpmn:sequenceFlow id="flow0" sourceRef="hour" targetRef="tabs" />
+    <bpmn:sequenceFlow id="flow1" sourceRef="tabs" targetRef="ended" />
+  </bpmn:process>
+</bpmn:definitions>
