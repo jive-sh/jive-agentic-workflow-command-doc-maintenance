@@ -2,7 +2,18 @@ import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { plan, type Document } from "./contents"
 import { ContentsDocs, projects, reconcile } from "./index"
-import { commandDocMaintenanceHourly } from "./generated/workflows"
+import { activityOfGraph } from "@jive-sh/workflow-platform"
+import { commandDocMaintenance, commandDocMaintenanceHourly } from "./generated/workflows"
+
+test("the hourly timer waits for the project checks, which use the document API", () => {
+  const hourly = activityOfGraph(commandDocMaintenanceHourly.graph)
+  expect(hourly.inputs).toMatchObject([{ name: "timer", schedule: "Every 1 hour" }])
+  expect(hourly.steps).toMatchObject([{ kind: "subworkflow", workflow: commandDocMaintenance.name, title: "Maintain each project tab" }])
+  const tab = activityOfGraph(commandDocMaintenance.graph)
+  expect(tab.inputs).toMatchObject([{ name: "enqueue" }])
+  expect(tab.steps[0]?.effects?.map(effect => effect.op === "action" && effect.name)).toEqual(["documents.get", "documents.batchUpdate"])
+  expect(tab.edges.find(edge => edge.to === "failed")?.guard).toBe("Retries exhausted")
+})
 
 const target = { documentId: "test", tabId: "project" }
 const url = (id: string) => `https://docs.google.com/document/d/test/edit?tab=${id}`

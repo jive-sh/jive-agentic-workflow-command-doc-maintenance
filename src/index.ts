@@ -49,6 +49,15 @@ export const commandDocMaintenance = {
   task: tabTask, budgets: { agents: 0, cpu: 1 }, endStates: ["verified", "failed"],
 } as const
 export const contents = Workflow.stepsOf(tabTask).code({
+  activity: {
+    title: "Update the Contents list",
+    description: "Compare the list with the live tab tree, save any changes and verify the result.",
+    question: "Does the list match the tab tree?",
+    effects: [
+      { op: "action", resource: "Google Docs", name: "documents.get" },
+      { op: "action", resource: "Google Docs", name: "documents.batchUpdate" },
+    ],
+  },
   access: { services: [ContentsDocs] },
   endStates: ["verified", "failed"],
   retries: { limit: 3, delayMs: 60000, giveUp: "failed" },
