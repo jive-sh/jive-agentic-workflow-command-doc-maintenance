@@ -3,16 +3,51 @@ import { Effect } from "effect"
 import { plan, type Document } from "./contents"
 import { ContentsDocs, projects, reconcile } from "./index"
 import { activityOfGraph } from "@jive-sh/workflow-platform"
-import { commandDocMaintenance, commandDocMaintenanceHourly } from "./generated/workflows"
+import { workflowNames } from "./generated/workflow-names"
+import { commandDocMaintenance, commandDocMaintenanceHourly, workflows } from "./generated/workflows"
 
-test("the hourly timer waits for the project checks, which use the document API", () => {
-  const hourly = activityOfGraph(commandDocMaintenanceHourly.graph)
+test("the organization can install both workflows by name, child first, without model bindings", () => {
+  expect(workflowNames).toEqual(["commandDocMaintenance", "commandDocMaintenanceHourly"])
+  expect(workflows.map(workflow => workflow.name)).toEqual([...workflowNames])
+  expect(workflows[0]).toBe(commandDocMaintenance)
+  expect(workflows[1]).toBe(commandDocMaintenanceHourly)
+  for (const { graph } of workflows) {
+    expect(graph.budgets).toEqual({ agents: 0, cpu: 1 })
+    expect(graph.modelGroups).toBeUndefined()
+    expect(graph.resources).toBeUndefined()
+    for (const step of graph.steps) expect(step.modelGroup).toBeUndefined()
+  }
+})
+
+test("the hourly timer waits for all project tab checks before ending", () => {
+  const { graph } = commandDocMaintenanceHourly
+  expect(graph.events).toEqual([{ kind: "timer", id: "timer.1.hour", everyMs: 3600000, fields: { projects } }])
+  expect(graph.steps[0]?.workflow).toEqual({ name: commandDocMaintenance.name, each: "projects" })
+  expect(graph.steps[0]?.endStates).toEqual(["ended"])
+  const hourly = activityOfGraph(graph)
   expect(hourly.inputs).toMatchObject([{ name: "timer", schedule: "Every 1 hour" }])
   expect(hourly.steps).toMatchObject([{ kind: "subworkflow", workflow: commandDocMaintenance.name, title: "Maintain each project tab" }])
-  const tab = activityOfGraph(commandDocMaintenance.graph)
-  expect(tab.inputs).toMatchObject([{ name: "enqueue" }])
+  expect(hourly.edges.map(edge => [edge.id, edge.guard])).toEqual([
+    ["event.timer.1.hour>step.commandDocMaintenance", "Hourly Contents check"],
+    ["step.commandDocMaintenance.ended>end.ended", "All tab checks finished"],
+  ])
+})
+
+test("a project tab uses only the Docs service and routes each outcome to its own queue", () => {
+  const { graph } = commandDocMaintenance
+  expect(graph.events).toEqual([{ id: "task", kind: "task" }])
+  expect(graph.steps[0]?.access).toEqual({ services: [ContentsDocs.key] })
+  expect(graph.steps[0]?.retries).toEqual({ limit: 3, delayMs: 60000, giveUp: "failed" })
+  expect(graph.steps[0]?.endStates).toEqual(["verified", "failed"])
+  const tab = activityOfGraph(graph)
+  expect(tab.inputs).toMatchObject([{ id: "task", name: "enqueue" }])
+  expect(tab.steps).toMatchObject([{ id: "contents", kind: "code" }])
   expect(tab.steps[0]?.effects?.map(effect => effect.op === "action" && effect.name)).toEqual(["documents.get", "documents.batchUpdate"])
-  expect(tab.edges.find(edge => edge.to === "failed")?.guard).toBe("Retries exhausted")
+  expect(tab.edges.map(edge => [edge.id, edge.guard])).toEqual([
+    ["event.task>step.contents", "Project tab queued"],
+    ["step.contents.verified>end.verified", "Verified"],
+    ["step.contents.failed>end.failed", "Retries exhausted"],
+  ])
 })
 
 const target = { documentId: "test", tabId: "project" }
@@ -100,10 +135,6 @@ test("commented rows allow in-place link repair and block destructive replacemen
   expect(plan(d, target).requests).toEqual([{ updateTextStyle: { range: { tabId: target.tabId, startIndex: 15, endIndex: 18 }, fields: "link", textStyle: { link: { url: url("a") } } } }])
   tab.body.content[2]!.paragraph!.bullet!.nestingLevel = 2
   expect(() => plan(d, target)).toThrow("commented")
-})
-test("compiled timer produces four project inputs and calls the tab workflow for each", () => {
-  expect(commandDocMaintenanceHourly.graph.events).toEqual([{ kind: "timer", id: "timer.1.hour", everyMs: 3600000, fields: { projects } }])
-  expect(commandDocMaintenanceHourly.graph.steps[0]?.workflow).toEqual({ name: "commandDocMaintenance", each: "projects" })
 })
 
 test("removing the last child and adding the first child keep neighboring prose outside the edited range", () => {

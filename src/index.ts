@@ -59,7 +59,7 @@ export const contents = Workflow.stepsOf(tabTask).code({
     ],
   },
   access: { services: [ContentsDocs] },
-  endStates: ["verified", "failed"],
+  endStates: commandDocMaintenance.endStates,
   retries: { limit: 3, delayMs: 60000, giveUp: "failed" },
   run: function* (task) {
     return { endState: "verified" as const, note: yield* reconcile(task.fields) }

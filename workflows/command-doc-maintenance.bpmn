@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:jive="https://jive.sh/schema/workflow/1" targetNamespace="https://jive.sh/workflows">
   <bpmn:process id="commandDocMaintenance" name="Maintain project Contents" isExecutable="true" jive:export="commandDocMaintenance" jive:module="./src/index.ts">
-    <bpmn:startEvent id="arrive" jive:kind="task" jive:schema="tabTask"><bpmn:messageEventDefinition /></bpmn:startEvent>
+    <bpmn:startEvent id="arrive" name="Project tab queued" jive:kind="task" jive:schema="tabTask"><bpmn:messageEventDefinition /></bpmn:startEvent>
     <bpmn:serviceTask id="contents" name="Reconcile Contents" jive:kind="code" jive:export="contents" />
     <bpmn:exclusiveGateway id="outcome" jive:ends="contents" />
     <bpmn:endEvent id="verified" jive:end="verified" />
