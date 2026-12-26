@@ -1,13 +1,13 @@
 import { Context, Effect, Schema } from "effect"
 import { TaskSchema, Workflow } from "@jive-sh/workflow-platform"
-import { plan, type Document, type Target } from "./contents"
+import { type Batch, Document, plan, type Target } from "./contents"
 
 export const projectDocument = "1hjTnqlTLdCUDGOZ39RR8h49vixUfOmVLhHpPnJrQk6w"
 export const projects = ["t.0", "t.sc2ydnwi1vkm", "t.j9y3q3359c2i", "t.lm3taahtp69z"].map(tabId => ({ documentId: projectDocument, tabId }))
 
 interface Docs {
   read(documentId: string): Effect.Effect<Document, unknown>
-  write(documentId: string, batch: ReturnType<typeof plan>): Effect.Effect<void, unknown>
+  write(documentId: string, batch: Batch): Effect.Effect<void, unknown>
 }
 export class ContentsDocs extends Context.Service<ContentsDocs, Docs>()("command-doc-maintenance/Docs") {}
 
@@ -22,7 +22,7 @@ export function docsConnector<ResponseSchema>(documentId: string, api: SignedDoc
     read: Effect.fn(function* (id) {
       if (id !== documentId) return yield* Effect.fail("Doc outside this connection")
       const result = yield* api.get(url + "?includeTabsContent=true&commentsViewMode=COMMENTS_VIEW_MODE_INCLUDED&suggestionsViewMode=SUGGESTIONS_INLINE", responseSchema)
-      return result.body as Document
+      return yield* Schema.decodeUnknownEffect(Document)(result.body)
     }),
     write: Effect.fn(function* (id, batch) {
       if (id !== documentId) return yield* Effect.fail("Doc outside this connection")
@@ -34,12 +34,12 @@ export const reconcile = Effect.fn(function* (target: Target) {
   const docs = yield* ContentsDocs
   const inspect = Effect.fn(function* () {
     const doc = yield* docs.read(target.documentId)
-    return yield* Effect.try(() => plan(doc, target))
+    return yield* plan(doc, target)
   })
   const batch = yield* inspect()
-  if (!batch.requests.length) return "current"
+  if (batch.requests.length === 0) return "current"
   yield* docs.write(target.documentId, batch)
-  if ((yield* inspect()).requests.length) return yield* Effect.fail("Saved Contents differ from the live tab tree")
+  if ((yield* inspect()).requests.length > 0) return yield* Effect.fail("Saved Contents differ from the live tab tree")
   return "updated"
 })
 

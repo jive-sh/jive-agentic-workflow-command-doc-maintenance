@@ -32,4 +32,5 @@ This package stores no tokens.
 Set input titles on BPMN start events. The [code step](src/index.ts) shares the tab workflow’s outcome IDs.
 On each gateway branch, `name` selects the outcome and `jive:guard` supplies its queue label. Keep each label
 in the diagram only. `bun run compile` generates both workflows and their names. The CI audit
-(`bun run jive:cicd:audit`) type-checks those exports and runs the [Contents tests](src/contents.test.ts).
+(`bun run jive:cicd:audit`) type-checks those exports, runs the [Contents tests](src/contents.test.ts), lints the code
+and checks its format.

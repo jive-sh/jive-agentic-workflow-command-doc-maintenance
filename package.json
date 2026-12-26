@@ -2,13 +2,13 @@
   "$schema": "./package.schema.json",
   "name": "jive-agentic-workflow-command-doc-maintenance",
   "description": "Maintains the Contents list on an AI Collab project tab.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "jive:cicd:get-config": "jive-agentic-workflow cicd get-config",
     "jive:cicd:build": "jive-agentic-workflow cicd build",
-    "jive:cicd:audit": "tsc --noEmit -p tsconfig.json && bun test src",
+    "jive:cicd:audit": "jive-agentic-workflow cicd audit",
     "jive:cicd:deploy:plan": "jive-agentic-workflow cicd deploy-plan",
     "jive:cicd:upload-artifacts": "jive-agentic-workflow cicd upload-artifacts",
     "jive:cicd:deploy": "jive-agentic-workflow cicd deploy",
@@ -55,7 +55,7 @@
     "@types/bun": "^1.4.5",
     "convex": "^1.51.0",
     "effect": "4.1.7",
-    "jive-abstract-agentic-workflow": "0.8.0",
+    "jive-abstract-agentic-workflow": "0.9.0",
     "typescript": "^5.9.3"
   }
 }
