@@ -1,9 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { activityOfGraph } from "@jive-sh/workflow-platform";
+import { activityOfGraph, FileStore, type TaskFile } from "@jive-sh/workflow-platform";
+import {
+  type CompleteInput,
+  type IWorkflowPlatformClient,
+  type TakenStep,
+  WORKER_DEFAULTS,
+  WorkflowPlatformClient,
+  workOnce,
+} from "@jive-sh/workflow-platform/worker/index.ts";
 import { Cause, Effect, Exit, Option, pipe, Schema, Struct } from "effect";
 import { workflowNames } from "./generated/workflow-names";
 import { commandDocMaintenance, commandDocMaintenanceHourly, workflows } from "./generated/workflows";
-import { ContentsDocs, contents, docsConnector, projects, reconcile } from "./index";
+import { ContentsDocs, docsConnector, projects, reconcile } from "./index";
 
 test("the organization can install both workflows by name, child first, without model bindings", () => {
   expect(workflowNames).toEqual(["commandDocMaintenance", "commandDocMaintenanceHourly"]);
@@ -16,6 +24,11 @@ test("the organization can install both workflows by name, child first, without 
     expect(graph).not.toHaveProperty("resources");
     for (const step of graph.steps) expect(step).not.toHaveProperty("modelGroup");
   }
+});
+
+test("the only tabs a check may write to are these four of one document", () => {
+  const documentId = "1hjTnqlTLdCUDGOZ39RR8h49vixUfOmVLhHpPnJrQk6w";
+  expect(projects).toEqual(["t.0", "t.sc2ydnwi1vkm", "t.j9y3q3359c2i", "t.lm3taahtp69z"].map((tabId) => ({ documentId, tabId })));
 });
 
 test("the hourly timer waits for all project tab checks before ending", () => {
@@ -238,6 +251,70 @@ describe("a change", () => {
   });
 });
 
+/** The organization's server with one stored task to take. It records what its run reports, as it is sent. */
+class Organization implements IWorkflowPlatformClient {
+  readonly completed: Array<Omit<CompleteInput, "measurements">> = [];
+  readonly failures: Array<string> = [];
+  constructor(private readonly taken: TakenStep) {}
+  *budgets() {
+    return Option.none();
+  }
+  *takeNext() {
+    return Option.some(this.taken);
+  }
+  *complete(input: CompleteInput) {
+    this.completed.push(Struct.omit(input, ["measurements"]));
+  }
+  *fail(input: { readonly error: string }) {
+    this.failures.push(input.error);
+  }
+  *heartbeat() {}
+  *findTasks() {
+    return [];
+  }
+  heartbeatTarget() {
+    return Option.none();
+  }
+  commentCalls() {
+    return Option.none();
+  }
+  resourceCalls() {
+    return Option.none();
+  }
+}
+/** The step keeps no file. */
+class NoFiles implements FileStore.IFileStore {
+  *write(input: { readonly name: string }): Effect.fn.Return<TaskFile, FileStore.FileStoreError> {
+    return yield* Effect.fail(new FileStore.FileStoreError({ file: input.name, cause: "unused" }));
+  }
+  *read(file: TaskFile): Effect.fn.Return<Uint8Array, FileStore.FileStoreError> {
+    return yield* Effect.fail(new FileStore.FileStoreError({ file: file.name, cause: "unused" }));
+  }
+}
+const storedFields = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
+/** Has the platform's own worker take a task with these fields, given as the JSON the organization stores, at the one step. */
+const workOn = async ({ fields, docs }: { readonly fields: string; readonly docs: typeof ContentsDocs.Service }) => {
+  const organization = new Organization({
+    run: "run1",
+    workflow: commandDocMaintenance.name,
+    step: "contents",
+    task: { id: "1", fields: storedFields(fields), files: [], notes: [] },
+    maybeLastFingerprint: Option.none(),
+    maybeModelResource: Option.none(),
+    maybeModelChoice: Option.none(),
+    maybeResources: Option.none(),
+  });
+  await Effect.runPromise(
+    pipe(
+      Effect.gen(() => workOnce({ ...WORKER_DEFAULTS, worker: "w", workflows: [commandDocMaintenance], leaseMs: 60_000 })),
+      Effect.provideService(ContentsDocs, docs),
+      Effect.provideService(WorkflowPlatformClient, organization),
+      Effect.provideService(FileStore.FileStore, new NoFiles()),
+    ),
+  );
+  return organization;
+};
+
 describe("the saved list", () => {
   const saved = (list: ReadonlyArray<Place>) => ({ ...documentOf({ ...PROJECT, list }), revisionId: "saved" });
 
@@ -275,16 +352,32 @@ describe("the saved list", () => {
   test.each([
     { note: "updated", document: documentOf(PROJECT) },
     { note: "current", document: documentOf({ ...PROJECT, list: current }) },
-  ])("the step's stored result is verified, with the note $note", async ({ note, document }) => {
+  ])("a stored task is reported verified, with the note $note and no change to its fields", async ({ note, document }) => {
     const { docs } = googleDocs({ document, update: () => Effect.succeed(saved(current)) });
-    const task = { taskId: "1", fields: target, files: [], notes: [], lastFingerprint: Option.none() };
-    const outcome = await Effect.runPromise(
-      pipe(
-        Effect.gen(() => contents.run(task)),
-        Effect.provideService(ContentsDocs, docs),
-      ),
-    );
-    expect(outcome).toStrictEqual({ endState: "verified", note });
+    const { completed, failures } = await workOn({ fields: '{"documentId":"test","tabId":"project"}', docs });
+    expect(failures).toEqual([]);
+    expect(completed).toStrictEqual([{ run: "run1", workflow: "commandDocMaintenance", endState: "verified", note }]);
+  });
+
+  test("a check that can't be made fails its run, so the task is tried again, and nothing is written", async () => {
+    const { docs, batches } = googleDocs({ document: documentOf({ ...PROJECT, childTabs: [childTab("a", "", [])] }), update: neverUpdated });
+    const { completed, failures } = await workOn({ fields: '{"documentId":"test","tabId":"project"}', docs });
+    expect(completed).toEqual([]);
+    expect(failures).toEqual([expect.stringContaining("Unrepresentable child tab")]);
+    expect(batches).toEqual([]);
+  });
+
+  test.each([
+    { fields: '{"documentId":"","tabId":"project"}', missing: "documentId" },
+    { fields: '{"documentId":"test","tabId":""}', missing: "tabId" },
+    { fields: '{"documentId":"test"}', missing: "tabId" },
+    { fields: "{}", missing: "documentId" },
+  ])("a stored task of $fields is refused for its $missing, and reads no document", async ({ fields, missing }) => {
+    const { docs, reads } = googleDocs({ document: documentOf(PROJECT), update: neverUpdated });
+    const { completed, failures } = await workOn({ fields, docs });
+    expect(completed).toEqual([]);
+    expect(failures).toEqual([expect.stringContaining(`["${missing}"]`)]);
+    expect(reads).toEqual([]);
   });
 });
 

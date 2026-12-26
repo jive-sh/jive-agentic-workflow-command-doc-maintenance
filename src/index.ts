@@ -1,4 +1,4 @@
-import { Context, Effect, Schema } from "effect";
+import { Context, Effect, Option, pipe, Schema } from "effect";
 import { TaskSchema, Workflow } from "@jive-sh/workflow-platform";
 import { type Batch, Document, plan, type Target } from "./contents";
 
@@ -54,20 +54,22 @@ export const commandDocMaintenance = {
   endStates: ["verified", "failed"],
 } as const;
 export const contents = Workflow.stepsOf(tabTask).code({
-  activity: {
+  ...Workflow.STEP_DEFAULTS,
+  maybeActivity: Option.some({
+    ...Workflow.ACTIVITY_DEFAULTS,
     title: "Update the Contents list",
     description: "Compare the list with the live tab tree, save any changes and verify the result.",
-    question: "Does the list match the tab tree?",
+    maybeQuestion: Option.some("Does the list match the tab tree?"),
     effects: [
       { op: "action", resource: "Google Docs", name: "documents.get" },
       { op: "action", resource: "Google Docs", name: "documents.batchUpdate" },
     ],
-  },
-  access: { services: [ContentsDocs] },
+  }),
+  access: { ...Workflow.NO_ACCESS, services: [ContentsDocs] },
   endStates: commandDocMaintenance.endStates,
-  retries: { limit: 3, delayMs: 60000, giveUp: "failed" },
+  maybeRetries: Option.some({ limit: 3, delayMs: 60000, giveUp: "failed" } as const),
   run: function* (task) {
-    return { endState: "verified" as const, note: yield* reconcile(task.fields) };
+    return pipe(Workflow.outcome("verified"), Workflow.withNote(yield* reconcile(task.fields)));
   },
 });
 export const commandDocMaintenanceHourly = {
