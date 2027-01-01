@@ -264,11 +264,14 @@ class Organization implements IWorkflowPlatformClient {
   }
   *complete(input: CompleteInput) {
     this.completed.push(Struct.omit(input, ["measurements"]));
+    return Option.none();
   }
   *fail(input: { readonly error: string }) {
     this.failures.push(input.error);
   }
-  *heartbeat() {}
+  *heartbeat() {
+    return Option.none();
+  }
   *findTasks() {
     return [];
   }
@@ -302,6 +305,7 @@ const workOn = async ({ fields, docs }: { readonly fields: string; readonly docs
     maybeLastFingerprint: Option.none(),
     maybeModelResource: Option.none(),
     maybeModelChoice: Option.none(),
+    maybeAffinityBranch: Option.none(),
     maybeResources: Option.none(),
   });
   await Effect.runPromise(
