@@ -18,6 +18,8 @@ It runs every hour and writes only when the list needs to change. Both workflows
 
 ## Install in an organization
 
+It runs on `@jive-sh/workflow-platform` 7.3.0 and later, and 8 (`^7.3.0 || ^8.0.0`); CI tests it on 7.3.0 and 8.6.0.
+
 Import `workflowNames` from `jive-agentic-workflow-command-doc-maintenance/workflow-names` in `installed.ts`
 so `convex.config.ts` can install the components without loading worker code. In `installedWorkflows.ts`,
 import `commandDocMaintenance` and `commandDocMaintenanceHourly` from
