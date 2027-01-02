@@ -1,7 +1,7 @@
 {
   "$schema": "./package.schema.json",
   "name": "jive-agentic-workflow-command-doc-maintenance",
-  "description": "Maintains the Contents list on an AI Collab project tab.",
+  "description": "Maintains the Contents list on each project tab of a document the organization binds, through any document connector.",
   "version": "0.7.0",
   "license": "MIT",
   "type": "module",
@@ -28,6 +28,9 @@
       ],
       "provisionWithJive": null
     }
+  },
+  "dependencies": {
+    "jive-resource-provider-document": "0.1.0"
   },
   "peerDependencies": {
     "@jive-sh/workflow-platform": "^7.3.0 || ^8.0.0",
